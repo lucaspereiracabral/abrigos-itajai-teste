@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <!-- ArcGIS Enterprise 12.1: publicar este arquivo em HTTPS e incorporar sua URL no widget Embed. -->
+  <meta name="theme-color" content="#032E53">
+  <title>Abrigos de Itajaí | Versão de teste</title>
+  <link rel="preconnect" href="https://unpkg.com">
+  <link rel="preconnect" href="https://tile.openstreetmap.org">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
+  <style>
+    :root { --azul:#032E53; --texto:#18222c; --texto-suave:#607080; --borda:#dce5ec; --aberto:#17B26A; --fechado:#D92D20; --sobreaviso:#FFC402; --lotado:#7C3AED; --sombra:0 10px 30px rgba(15,35,55,.16); }
+    * { box-sizing:border-box; }
+    html,body { height:100%; width:100%; margin:0; overflow:hidden; }
+    body { font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:var(--texto); background:#eef3f6; }
+    button,input { font:inherit; }
+    button { cursor:pointer; }
+    .app,.conteudo,#mapa { height:100%; width:100%; min-height:0; min-width:0; }
+    .app { position:relative; overflow:hidden; }
+    .conteudo { position:relative; overflow:hidden; }
+    #mapa { background:#dbe6ec; }
+    .topo { position:static; height:0; overflow:visible; }
+    .marca,.acoes { display:none; }
+    .busca { position:absolute; z-index:1600; left:50%; bottom:12px; transform:translateX(-50%); width:min(900px,calc(100% - 28px)); display:flex; align-items:center; padding:8px; border:1px solid var(--borda); border-radius:14px; background:rgba(255,255,255,.97); box-shadow:0 10px 28px rgba(3,46,83,.18); backdrop-filter:blur(10px); }
+    .busca > svg { position:absolute; left:18px; width:17px; height:17px; color:#66798a; pointer-events:none; }
+    .busca input { width:100%; height:38px; border:1px solid #d7dee8; border-radius:10px; outline:0; padding:7px 39px 7px 38px; font-size:14px; background:#fff; color:var(--texto); }
+    .busca input:focus { border-color:#7ec3f0; box-shadow:0 0 0 3px rgba(126,195,240,.28); }
+    .limpar-busca { position:absolute; right:12px; width:28px; height:28px; border:0; border-radius:8px; color:var(--texto-suave); background:transparent; display:none; font-size:21px; }
+    .sugestoes { position:absolute; right:0; bottom:calc(100% + 6px); left:0; display:none; max-height:min(320px,42vh); overflow:auto; border:1px solid var(--borda); border-radius:11px; background:#fff; box-shadow:var(--sombra); }
+    .sugestoes.visivel { display:block; }
+    .sugestao { display:grid; grid-template-columns:13px minmax(0,1fr); gap:9px; width:100%; padding:10px 12px; border:0; border-bottom:1px solid #edf1f4; color:var(--texto); background:#fff; text-align:left; }
+    .sugestao:hover,.sugestao.selecionada { background:#eaf2f8; }
+    .sugestao:last-child { border-bottom:0; }
+    .sugestao-conteudo { min-width:0; }
+    .sugestao-nome,.sugestao-detalhe { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .sugestao-nome { font-size:.82rem; font-weight:750; }
+    .sugestao-detalhe { margin-top:3px; font-size:.68rem; color:var(--texto-suave); }
+    .sugestoes-vazia { padding:13px; font-size:.76rem; color:var(--texto-suave); text-align:center; }
+    .ponto-legenda { width:13px; height:13px; margin-top:4px; border:2px solid #fff; border-radius:50%; box-shadow:0 0 0 1px rgba(0,0,0,.2); }
+    .painel { position:absolute; z-index:800; top:12px; right:12px; width:min(300px,calc(100% - 24px)); max-height:calc(100% - 90px); overflow:auto; border:1px solid rgba(220,229,236,.9); border-radius:12px; background:rgba(255,255,255,.97); box-shadow:0 8px 24px rgba(3,46,83,.16); backdrop-filter:blur(9px); }
+    .painel-cabecalho { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 11px 8px; border-bottom:1px solid var(--borda); }
+    .painel-cabecalho h2 { margin:0; font-size:.82rem; }
+    .atualizacao { margin-top:3px; color:var(--texto-suave); font-size:.62rem; }
+    .atualizacao.ao-vivo::before { content:""; display:inline-block; width:7px; height:7px; margin-right:5px; border-radius:50%; background:var(--aberto); }
+    .recarregar { width:30px; height:30px; padding:5px; border:1px solid var(--borda); border-radius:8px; color:var(--azul); background:#fff; }
+    .recarregar svg { width:17px; height:17px; }
+    .recarregar.carregando svg { animation:girar 1s linear infinite; }
+    @keyframes girar { to { transform:rotate(360deg); } }
+    .resumo { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px; padding:8px; }
+    .contador { position:relative; min-width:0; padding:6px 3px; border:1px solid var(--borda); border-radius:8px; color:var(--texto); background:#f8fafc; text-align:center; }
+    .contador[data-status=todos] { --card-cor:var(--azul); }
+    .contador[data-status=aberto] { --card-cor:var(--aberto); }
+    .contador[data-status=sobreaviso] { --card-cor:var(--sobreaviso); }
+    .contador[data-status=fechado] { --card-cor:var(--fechado); }
+    .contador[data-status=lotado] { --card-cor:var(--lotado); }
+    .contador::before { content:""; position:absolute; top:-1px; right:-1px; left:-1px; height:3px; border-radius:8px 8px 0 0; background:var(--card-cor); opacity:.28; }
+    .contador:hover { background:#fff; }
+    .contador.ativo { border-color:var(--card-cor); background:#fff; box-shadow:0 0 0 1px rgba(3,46,83,.1); }
+    .contador.ativo::before { height:4px; opacity:1; }
+    .contador strong { display:block; color:var(--card-cor); font-size:.92rem; }
+    .contador span { display:block; color:var(--texto-suave); font-size:.53rem; text-transform:uppercase; letter-spacing:.015em; }
+    .rodape-painel { padding:7px 9px 9px; border-top:1px solid var(--borda); color:var(--texto-suave); font-size:.64rem; line-height:1.45; }
+    .abrigo-marker { display:grid; place-items:center; width:34px; height:34px; border:3px solid #fff; border-radius:50% 50% 50% 10%; box-shadow:0 3px 10px rgba(0,0,0,.32); transform:rotate(-45deg); }
+    .abrigo-marker svg { width:17px; height:17px; color:#fff; transform:rotate(45deg); }
+    .abrigo-marker.abrigo-animal svg { width:19px; height:19px; }
+    .status-aberto { background:var(--aberto); }
+    .status-fechado { background:var(--fechado); }
+    .status-sobreaviso { background:var(--sobreaviso); }
+    .status-lotado { background:var(--lotado); }
+    .abrigo-marker.status-sobreaviso svg { color:var(--azul); }
+    .popup-abrigo { min-width:min(320px,72vw); }
+    .popup-topo { margin:0 0 12px; padding:13px 14px; border-radius:10px 10px 0 0; color:#fff; }
+    .popup-topo.status-sobreaviso { color:var(--azul); }
+    .popup-topo h3 { margin:0; font-size:1rem; line-height:1.3; padding-right:10px; }
+    .popup-status { display:inline-flex; align-items:center; gap:6px; margin-top:7px; font-size:.72rem; font-weight:800; text-transform:uppercase; letter-spacing:.05em; }
+    .popup-status::before { content:""; width:7px; height:7px; border-radius:50%; background:currentColor; }
+    .popup-info { padding:0 13px 13px; }
+    .linha-info { display:grid; grid-template-columns:22px 1fr; gap:7px; margin:10px 0; line-height:1.35; }
+    .linha-info svg { width:17px; height:17px; margin-top:1px; color:#52697c; }
+    .linha-info small { display:block; color:var(--texto-suave); font-size:.65rem; font-weight:700; text-transform:uppercase; letter-spacing:.04em; }
+    .linha-info div { font-size:.8rem; }
+    /* NOVO: ação de rota presente no popup e na ficha inferior mobile. */
+    .popup-acoes { margin-top:13px; padding-top:12px; border-top:1px solid var(--borda); }
+    .botao-rota { display:flex; width:100%; min-height:43px; justify-content:center; align-items:center; gap:9px; padding:10px 12px; border:0; border-radius:10px; color:#fff !important; background:var(--azul); font-size:.83rem; font-weight:800; text-decoration:none !important; transition:background .15s; }
+    .botao-rota:hover,.botao-rota:focus-visible { background:#064578; }
+    .botao-rota svg { width:19px; height:19px; flex-shrink:0; }
+    .rota-observacao { margin:8px 1px 0; font-size:.68rem; line-height:1.4; color:#64748b; }
+    .leaflet-popup-content-wrapper { padding:0; border-radius:12px; box-shadow:var(--sombra); }
+    .leaflet-popup-content { margin:0; }
+    .leaflet-popup-close-button { top:6px !important; right:6px !important; width:28px !important; height:28px !important; border-radius:50%; color:#fff !important; background:rgba(0,0,0,.18) !important; font-size:20px !important; line-height:26px !important; }
+    .leaflet-control-zoom { margin:0 !important; box-shadow:0 1px 4px rgba(0,0,0,.28) !important; }
+    .leaflet-control-zoom a { width:32px !important; height:32px !important; line-height:32px !important; font-size:18px !important; color:var(--azul); }
+    .leaflet-top.leaflet-left { top:10px; left:10px; }
+    .leaflet-top.leaflet-left .leaflet-control { margin-left:0 !important; }
+    .mapQuickControls { width:32px; margin-top:6px !important; overflow:hidden; border-radius:2px; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.28); }
+    .mapQuickControls a { display:grid; place-items:center; width:32px; height:32px; text-decoration:none; color:#172033 !important; font-size:17px; font-weight:800; }
+    .mapQuickControls a+a { border-top:1px solid #d9dfe5; }
+    .mapQuickControls a:hover { background:#f4f7fb; }
+    .leaflet-control-scale { margin-left:8px !important; margin-bottom:70px !important; }
+    .leaflet-control-scale-line { font-size:9px !important; line-height:1.15 !important; }
+    .leaflet-control-attribution { margin:0 5px 70px 0 !important; padding:2px 5px !important; border-radius:4px; background:rgba(255,255,255,.78) !important; font-size:9px !important; line-height:1.1 !important; }
+    .marker-cluster-small,.marker-cluster-medium,.marker-cluster-large { background-color:rgba(18,57,91,.28); }
+    .marker-cluster-small div,.marker-cluster-medium div,.marker-cluster-large div { color:#fff; background-color:var(--azul); font-weight:800; }
+    .aviso { position:absolute; z-index:1700; left:50%; bottom:72px; max-width:calc(100% - 30px); padding:11px 15px; border-radius:10px; color:#fff; background:#273746; box-shadow:var(--sombra); font-size:.8rem; transform:translateX(-50%); opacity:0; pointer-events:none; transition:opacity .2s; text-align:center; }
+    .aviso.visivel { opacity:1; }
+    .carregamento { position:absolute; z-index:1100; inset:0; display:grid; place-items:center; background:rgba(238,243,246,.84); backdrop-filter:blur(3px); }
+    .carregamento-box { padding:18px 24px; border-radius:12px; background:#fff; box-shadow:var(--sombra); text-align:center; font-size:.84rem; }
+    .spinner { width:34px; height:34px; margin:0 auto 10px; border:4px solid #d8e4ec; border-top-color:var(--azul); border-radius:50%; animation:girar .8s linear infinite; }
+    .painel-toggle-mobile,.fechar-painel-mobile,.painel-backdrop-mobile,.detalhes-mobile { display:none; }
+    .painel-toggle-mobile { position:absolute; z-index:780; top:7px; left:114px; align-items:center; gap:7px; height:32px; padding:0 10px; border:1px solid rgba(255,255,255,.72); border-radius:9px; background:var(--azul); color:#fff; box-shadow:0 3px 12px rgba(3,46,83,.18); font-size:.68rem; font-weight:800; }
+    .painel-toggle-mobile svg { width:15px; height:15px; }
+    .painel-backdrop-mobile { position:absolute; z-index:940; inset:0; background:rgba(3,46,83,.18); opacity:0; pointer-events:none; transition:opacity .22s; }
+    .painel-backdrop-mobile.visivel { opacity:1; pointer-events:auto; }
+    .fechar-painel-mobile { width:32px; height:32px; justify-content:center; align-items:center; border:1px solid var(--borda); border-radius:50%; color:var(--azul); background:#fff; font-size:1.15rem; }
+    .detalhes-mobile { position:absolute; z-index:1000; right:0; bottom:0; left:0; max-height:min(68vh,580px); flex-direction:column; border-radius:20px 20px 0 0; background:#fff; box-shadow:0 -12px 36px rgba(3,46,83,.28); transform:translateY(calc(100% + 24px)); transition:transform .28s cubic-bezier(.22,.8,.25,1); overflow:hidden; padding-bottom:env(safe-area-inset-bottom,0px); }
+    .detalhes-mobile.aberto { transform:translateY(0); }
+    .detalhes-mobile-barra { position:relative; min-height:42px; flex:0 0 auto; border-bottom:1px solid #edf1f4; }
+    .detalhes-alca { position:absolute; top:9px; left:50%; width:46px; height:5px; border-radius:999px; background:#c8d3dc; transform:translateX(-50%); }
+    .detalhes-fechar { position:absolute; top:5px; right:8px; width:34px; height:34px; border:0; border-radius:50%; color:var(--azul); background:#edf3f7; font-size:1.25rem; }
+    #detalhesMobileConteudo { min-height:0; overflow:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+    .detalhes-mobile .popup-abrigo { min-width:0; width:100%; }
+    .detalhes-mobile .popup-topo { border-radius:0; margin:0; padding:14px 16px 13px; }
+    .detalhes-mobile .popup-info { padding:4px 16px 18px; }
+    .detalhes-mobile .linha-info { margin:12px 0; }
+    .detalhes-mobile .linha-info div { font-size:.86rem; }
+    body.detalhes-mobile-aberto .leaflet-control-zoom { display:none; }
+    body.detalhes-mobile-aberto .busca,body.painel-mobile-aberto .busca { display:none; }
+    @media(max-width:760px) {
+      .busca { left:7px; right:7px; bottom:max(7px,env(safe-area-inset-bottom)); transform:none; width:auto; padding:7px; border-radius:12px; }
+      .busca input { height:36px; font-size:16px; }
+      .sugestoes { max-height:38vh; }
+      .leaflet-top.leaflet-left { top:7px; left:7px; }
+      .painel-toggle-mobile { display:inline-flex; }
+      .painel-backdrop-mobile { display:block; }
+      .painel { position:absolute; z-index:1000; top:auto; right:0; bottom:0; left:0; width:100%; max-width:none; max-height:min(58vh,470px); border:0; border-top:1px solid var(--borda); border-radius:18px 18px 0 0; box-shadow:0 -12px 36px rgba(3,46,83,.25); background:rgba(255,255,255,.99); transform:translateY(calc(100% + 24px)); transition:transform .26s cubic-bezier(.22,.8,.25,1); padding-bottom:env(safe-area-inset-bottom,0px); }
+      .painel.aberto-mobile { transform:translateY(0); }
+      .painel-cabecalho { position:sticky; top:0; z-index:3; padding:14px 12px 8px; background:rgba(255,255,255,.99); }
+      .painel-cabecalho::before { content:""; position:absolute; top:6px; left:50%; width:42px; height:4px; border-radius:999px; background:#c8d3dc; transform:translateX(-50%); }
+      .fechar-painel-mobile { display:inline-flex; }
+      .resumo { grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px; padding:8px; }
+      .contador { min-height:48px; padding:7px 2px; }
+      .contador span { font-size:.49rem; }
+      .rodape-painel { padding-bottom:calc(10px + env(safe-area-inset-bottom,0px)); }
+      .detalhes-mobile { display:flex; }
+      .leaflet-control-attribution { font-size:8px !important; }
+      .aviso { bottom:62px; }
+    }
+    @media(max-width:390px) { .painel { max-height:62vh; } .detalhes-mobile { max-height:72vh; } .contador span { font-size:.45rem; letter-spacing:0; } }
+    @media(prefers-reduced-motion:reduce) { *,*::before,*::after { animation-duration:.01ms !important; transition-duration:.01ms !important; } }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="topo">
+      <div class="marca"><h1>Abrigos de Itajaí</h1></div>
+      <div class="busca">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+        <input id="campoBusca" type="text" inputmode="search" enterkeyhint="search" placeholder="Pesquisar" autocomplete="off" aria-label="Pesquisar abrigos" aria-autocomplete="list" aria-controls="sugestoes" aria-expanded="false">
+        <button id="limparBusca" class="limpar-busca" type="button" aria-label="Limpar pesquisa">×</button>
+        <div id="sugestoes" class="sugestoes" role="listbox" aria-label="Sugestões de abrigos"></div>
+      </div>
+      <div class="acoes">
+        <button id="btnLocalizar" type="button">Minha localização</button>
+        <button id="btnEnquadrar" type="button">Ver todos</button>
+      </div>
+    </header>
+    <section class="conteudo">
+      <div id="mapa" aria-label="Mapa público dos abrigos de Itajaí"></div>
+      <button id="btnPainelMobile" class="painel-toggle-mobile" type="button" aria-controls="painel" aria-expanded="false" title="Abrir situação dos abrigos">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"></path></svg><span>Situação</span>
+      </button>
+      <div id="painelBackdropMobile" class="painel-backdrop-mobile" aria-hidden="true"></div>
+      <aside id="painel" class="painel" aria-label="Situação e filtros dos abrigos">
+        <div class="painel-cabecalho">
+          <div><h2>Situação dos abrigos · Teste</h2><div id="atualizacao" class="atualizacao">Consultando dados...</div></div>
+          <div style="display:flex;gap:6px;align-items:center">
+            <button id="btnRecarregar" class="recarregar" type="button" title="Atualizar dados" aria-label="Atualizar dados"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 11a8 8 0 1 0-2.3 5.7"></path><path d="M20 4v7h-7"></path></svg></button>
+            <button id="btnFecharPainelMobile" class="fechar-painel-mobile" type="button" aria-label="Fechar filtros">×</button>
+          </div>
+        </div>
+        <div class="resumo" aria-label="Filtrar abrigos por situação">
+          <button class="contador ativo" type="button" data-status="todos" aria-pressed="true"><strong id="qtdTotal">—</strong><span>Total</span></button>
+          <button class="contador" type="button" data-status="aberto" aria-pressed="false"><strong id="qtdAberto">—</strong><span>Abertos</span></button>
+          <button class="contador" type="button" data-status="sobreaviso" aria-pressed="false"><strong id="qtdAviso">—</strong><span>Sobreaviso</span></button>
+          <button class="contador" type="button" data-status="fechado" aria-pressed="false"><strong id="qtdFechado">—</strong><span>Fechado</span></button>
+          <button class="contador" type="button" data-status="lotado" aria-pressed="false"><strong id="qtdLotado">—</strong><span>Lotado</span></button>
+        </div>
+        <div class="rodape-painel">Ambiente de teste. Consulte as orientações oficiais da Defesa Civil. Selecione um abrigo para ver os detalhes e a opção <strong>Como chegar</strong>.</div>
+      </aside>
+      <section id="detalhesMobile" class="detalhes-mobile" role="dialog" aria-modal="false" aria-hidden="true" aria-label="Detalhes do abrigo">
+        <div id="detalhesAlca" class="detalhes-mobile-barra"><span class="detalhes-alca" aria-hidden="true"></span><button id="btnFecharDetalhesMobile" class="detalhes-fechar" type="button" aria-label="Fechar detalhes do abrigo">×</button></div>
+        <div id="detalhesMobileConteudo"></div>
+      </section>
+      <div id="carregamento" class="carregamento"><div class="carregamento-box"><div class="spinner"></div>Carregando abrigos...</div></div>
+      <div id="aviso" class="aviso" role="status" aria-live="polite"></div>
+    </section>
+  </main>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+  <script>
+  'use strict';
+  // Serviços públicos do GeoItajaí (sem token).
+  // As bibliotecas, os tiles e as APIs precisam estar acessíveis pelo navegador.
+  // O iframe também precisa permitir geolocalização para o botão GPS.
+  if(!window.L || typeof L.markerClusterGroup !== 'function'){
+    document.getElementById('atualizacao').textContent='Bibliotecas do mapa indisponíveis';
+    document.querySelector('.carregamento-box').textContent='Não foi possível iniciar o mapa. Recarregue a página ou verifique o acesso às bibliotecas Leaflet.';
+    throw new Error('Dependências Leaflet indisponíveis');
+  }
+  const SERVICO = 'https://arcgis.itajai.sc.gov.br/server/rest/services/Hosted/abrigos_itajai_final_2026/FeatureServer/0/query';
+  const SERVICO_BAIRROS = 'https://arcgis.itajai.sc.gov.br/server/rest/services/Hosted/Bairros/FeatureServer/0/query';
+  const CAMPOS_PUBLICOS = ['fid','n','nome','endereco','endereco_r','telefone','zona_de_at','status_abr'].join(',');
+  const PARAMETROS = new URLSearchParams({where:'1=1',outFields:CAMPOS_PUBLICOS,returnGeometry:'true',outSR:'4326',f:'geojson'});
+  const PARAMETROS_BAIRROS = new URLSearchParams({where:'1=1',outFields:'nome_1',returnGeometry:'true',outSR:'4326',f:'geojson'});
+  const INTERVALO_ATUALIZACAO = 15000;
+  const CENTRO_ITAJAÍ = [-26.9350,-48.7350];
+  const CORES = {aberto:'#17B26A',fechado:'#D92D20',sobreaviso:'#FFC402',lotado:'#7C3AED'};
+  const ROTULOS_STATUS = {aberto:'Aberto',fechado:'Fechado',sobreaviso:'Sobreaviso',lotado:'Lotado'};
+  const CODIGOS_NAO_PUBLICOS = new Set(['x1','x2','x3']);
+  const $ = id => document.getElementById(id);
+  const mediaMobile = window.matchMedia('(max-width:760px)');
+  const ehMobile = () => mediaMobile.matches;
+  const campoBusca = $('campoBusca');
+  const limparBusca = $('limparBusca');
+  const mapa = L.map('mapa',{zoomControl:false,preferCanvas:true}).setView(CENTRO_ITAJAÍ,12);
+  // Recalcula o mapa quando o Experience Builder altera a área do widget.
+  if('ResizeObserver' in window){
+    let resizeFrame;
+    new ResizeObserver(()=>{cancelAnimationFrame(resizeFrame);resizeFrame=requestAnimationFrame(()=>mapa.invalidateSize({pan:false}));}).observe(document.getElementById('mapa'));
+  }
+  L.control.zoom({position:'topleft'}).addTo(mapa);
+  L.control.scale({position:'bottomleft',imperial:false}).addTo(mapa);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
+    maxZoom:19, attribution:'&copy; colaboradores do <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
+  }).addTo(mapa);
+  const QuickControls = L.Control.extend({
+    options:{position:'topleft'},
+    onAdd(){
+      const el=L.DomUtil.create('div','leaflet-control mapQuickControls');
+      const home=L.DomUtil.create('a','',el),gps=L.DomUtil.create('a','',el);
+      home.href='#';home.title='Centralizar em Itajaí';home.textContent='⌂';
+      gps.href='#';gps.title='Mostrar minha localização';gps.textContent='◎';
+      L.DomEvent.disableClickPropagation(el); L.DomEvent.disableScrollPropagation(el);
+      L.DomEvent.on(home,'click',e=>{L.DomEvent.preventDefault(e);mapa.setView(CENTRO_ITAJAÍ,12,{animate:true});});
+      L.DomEvent.on(gps,'click',e=>{L.DomEvent.preventDefault(e);$('btnLocalizar').click();});
+      return el;
+    }
+  });
+  mapa.addControl(new QuickControls());
+  const agrupamento=L.markerClusterGroup({showCoverageOnHover:false,spiderfyOnMaxZoom:true,maxClusterRadius:44,disableClusteringAtZoom:16}).addTo(mapa);
+  let registros=[],feicoesBairros=[],statusAtivo='todos',termoBusca='',camadaLocalizacao=null;
+  let assinaturaDados='',atualizacaoEmCurso=false,temporizadorAviso=null,temporizadorAtualizacao=null,ultimaConsulta=null;
+  let sugestoesAtuais=[],indiceSugestao=-1,detalheMobileAtualId=null;
+
+  function escapar(valor){return String(valor??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#039;');}
+  function valorValido(v){return v!==null&&v!==undefined&&String(v).trim()!==''&&!['null','nan','undefined'].includes(String(v).trim().toLowerCase());}
+  function normalizar(t){return String(t??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();}
+  function semNumeracaoInicial(nome){return String(nome||'Abrigo sem nome').replace(/^\s*\d+\s*[.\-:]\s*/,'').trim();}
+  function ehAbrigoAnimal(nome){return /\b(animal|animais|canil|cao|caes|cachorros?|pets?)\b/.test(normalizar(nome));}
+  function obterStatus(v){const s=normalizar(v).replace(/[\s_-]+/g,'');if(['2','aberto','aberta'].includes(s))return'aberto';if(['1','fechado','fechada'].includes(s))return'fechado';if(['3','sobreaviso','aviso'].includes(s))return'sobreaviso';if(['4','lotado','lotada'].includes(s))return'lotado';return null;}
+  function ehAbrigoRestrito(p){
+    const codigo=normalizar(p?.n).replace(/\s+/g,'');if(CODIGOS_NAO_PUBLICOS.has(codigo))return true;
+    const nome=normalizar(p?.nome);
+    return [...CODIGOS_NAO_PUBLICOS].some(c=>nome===c||nome.startsWith(c+' ')||nome.startsWith(c+'-')||nome.startsWith(c+':')||nome.endsWith(' '+c)||nome.includes('('+c+')'));
+  }
+  function mostrarAviso(mensagem,duracao=3500){const el=$('aviso');el.textContent=mensagem;el.classList.add('visivel');clearTimeout(temporizadorAviso);temporizadorAviso=setTimeout(()=>el.classList.remove('visivel'),duracao);}
+  function fecharPainelMobile(){document.body.classList.remove('painel-mobile-aberto');$('painel').classList.remove('aberto-mobile');$('painelBackdropMobile').classList.remove('visivel');$('painelBackdropMobile').setAttribute('aria-hidden','true');$('btnPainelMobile').setAttribute('aria-expanded','false');}
+  function abrirPainelMobile(){if(!ehMobile())return;fecharDetalhesMobile();document.body.classList.add('painel-mobile-aberto');$('painel').classList.add('aberto-mobile');$('painelBackdropMobile').classList.add('visivel');$('painelBackdropMobile').setAttribute('aria-hidden','false');$('btnPainelMobile').setAttribute('aria-expanded','true');}
+  function fecharDetalhesMobile(){const folha=$('detalhesMobile');folha.classList.remove('aberto');folha.setAttribute('aria-hidden','true');folha.style.transform='';folha.style.transition='';document.body.classList.remove('detalhes-mobile-aberto');detalheMobileAtualId=null;}
+  function centralizarMarcadorMobile(registro){
+    if(!ehMobile()||!registro)return;
+    requestAnimationFrame(()=>{
+      const tam=mapa.getSize(),folha=$('detalhesMobile');
+      const h=Math.min(folha.offsetHeight||0,Math.max(tam.y-100,0));
+      const alvo=L.point(tam.x/2,Math.max((Math.max(tam.y-h,120)/2)-4,54));
+      const atual=mapa.latLngToContainerPoint(registro.latlng);
+      const deslocamento=L.point(atual.x-alvo.x,atual.y-alvo.y);
+      if(Math.abs(deslocamento.x)>1||Math.abs(deslocamento.y)>1)mapa.panBy(deslocamento,{animate:true,duration:.28});
+    });
+  }
+  function abrirDetalhesMobile(registro){
+    if(!ehMobile()||!registro)return;
+    fecharPainelMobile();mapa.closePopup();
+    $('detalhesMobileConteudo').innerHTML=montarPopup(registro.propriedades,registro.feature.geometry.coordinates,registro.status,registro.bairro);
+    $('detalhesMobileConteudo').scrollTop=0;
+    $('detalhesMobile').classList.add('aberto');$('detalhesMobile').setAttribute('aria-hidden','false');
+    document.body.classList.add('detalhes-mobile-aberto');detalheMobileAtualId=registro.id;
+    centralizarMarcadorMobile(registro);
+  }
+  function abrirDetalhesRegistro(registro){
+    if(!registro||!agrupamento.hasLayer(registro.marcador))return;
+    agrupamento.zoomToShowLayer(registro.marcador,()=>{
+      if(ehMobile())abrirDetalhesMobile(registro);
+      else{mapa.panTo(registro.latlng,{animate:true,duration:.3});setTimeout(()=>registro.marcador.openPopup(),190);}
+    });
+  }
+  function pontoNoAnel([x,y],anel){
+    let dentro=false;
+    for(let i=0,j=anel.length-1;i<anel.length;j=i++){
+      const [xi,yi]=anel[i],[xj,yj]=anel[j];
+      if((yi>y)!==(yj>y)&&x<((xj-xi)*(y-yi))/((yj-yi)||Number.EPSILON)+xi)dentro=!dentro;
+    }
+    return dentro;
+  }
+  function pontoNaGeometria(p,g){
+    if(!g?.coordinates)return false;
+    const dentro=aneis=>aneis.length&&pontoNoAnel(p,aneis[0])&&!aneis.slice(1).some(a=>pontoNoAnel(p,a));
+    if(g.type==='Polygon')return dentro(g.coordinates);
+    if(g.type==='MultiPolygon')return g.coordinates.some(dentro);
+    return false;
+  }
+  function associarBairros(lista,limites){
+    for(const registro of lista){
+      const b=limites.find(f=>pontoNaGeometria(registro.feature.geometry.coordinates,f.geometry));
+      registro.bairro=b?.properties?.nome_1||'Não identificado';
+      registro.textoBusca+=' '+normalizar(registro.bairro);
+      registro.marcador.setPopupContent(montarPopup(registro.propriedades,registro.feature.geometry.coordinates,registro.status,registro.bairro));
+    }
+  }
+  function iconeStatus(status,animal=false){
+    const casa='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="m4 11 8-7 8 7"></path><path d="M6.5 9.5V20h11V9.5"></path><path d="M10 20v-6h4v6"></path></svg>';
+    const cachorro='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.1 7.1 5.7 4.8c-.6-.6-1.5-.1-1.3.7l.9 4.1"></path><path d="m15.9 7.1 2.4-2.3c.6-.6 1.5-.1 1.3.7l-.9 4.1"></path><path d="M6.3 10.2c0-2.9 2.5-5 5.7-5s5.7 2.1 5.7 5v3.3c0 3.4-2.5 6-5.7 6s-5.7-2.6-5.7-6Z"></path><path d="M9.5 11.6h.01M14.5 11.6h.01"></path><path d="M10.5 14.2c.8-.6 2.2-.6 3 0M12 14.2v2"></path></svg>';
+    return L.divIcon({className:'',html:`<div class="abrigo-marker status-${status}${animal?' abrigo-animal':''}">${animal?cachorro:casa}</div>`,iconSize:[34,34],iconAnchor:[12,31],popupAnchor:[5,-31]});
+  }
+  const iconesLinha={
+    endereco:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"></path><circle cx="12" cy="10" r="2.5"></circle></svg>',
+    telefone:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.4 19.4 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.5 2.1L8 10a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2Z"></path></svg>',
+    local:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3Z"></path><path d="M9 3v15M15 6v15"></path></svg>'
+  };
+  function linhaPopup(icone,rotulo,valor){return valorValido(valor)?`<div class="linha-info">${icone}<div><small>${escapar(rotulo)}</small>${escapar(valor)}</div></div>`:'';}
+  /*
+   * ROTA GPS: o Google Maps usa a localização atual do aparelho como origem
+   * quando o parâmetro "origin" é omitido. Isso permite navegação no app
+   * sem chave de API, sem expor a localização do visitante ao GeoItajaí.
+   * O destino são as coordenadas exatas do marcador ArcGIS.
+   */
+  function urlRotaGPS(coordenadas){
+    const [longitude,latitude]=coordenadas||[];
+    if(!Number.isFinite(latitude)||!Number.isFinite(longitude))return null;
+    const params=new URLSearchParams({api:'1',destination:`${latitude},${longitude}`,travelmode:'driving',dir_action:'navigate'});
+    return `https://www.google.com/maps/dir/?${params.toString()}`;
+  }
+  function montarPopup(propriedades,coordenadas,status,bairro=null){
+    const nome=semNumeracaoInicial(propriedades.nome);
+    const endereco=valorValido(propriedades.endereco)?propriedades.endereco:propriedades.endereco_r;
+    const rota=urlRotaGPS(coordenadas);
+    return `<article class="popup-abrigo">
+      <div class="popup-topo status-${status}" style="background:${CORES[status]}"><h3>${escapar(nome)}</h3><span class="popup-status">${ROTULOS_STATUS[status]}</span></div>
+      <div class="popup-info">
+        ${linhaPopup(iconesLinha.endereco,'Endereço',endereco)}
+        ${linhaPopup(iconesLinha.telefone,'Telefone',propriedades.telefone)}
+        ${linhaPopup(iconesLinha.local,'Bairro',bairro)}
+        ${linhaPopup(iconesLinha.local,'Zona de atendimento',propriedades.zona_de_at)}
+        ${rota?`<div class="popup-acoes">
+          <a class="botao-rota" href="${escapar(rota)}" target="_blank" rel="noopener noreferrer" aria-label="Como chegar ao abrigo ${escapar(nome)} usando GPS">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 21 3l-8 18-2.6-7.4L3 11Z"></path><path d="m10.4 13.6 5.1-5.1"></path></svg>
+            Como chegar · Usar meu GPS
+          </a>
+          <p class="rota-observacao">Abre o Google Maps. Em situações de inundação, confirme vias bloqueadas e siga as orientações da Defesa Civil.</p>
+        </div>`:''}
+      </div></article>`;
+  }
+  function criarRegistro(feature,index){
+    if(feature.geometry?.type!=='Point')return null;
+    const [lng,lat]=feature.geometry.coordinates||[];
+    if(!Number.isFinite(lng)||!Number.isFinite(lat))return null;
+    const p=feature.properties||{};
+    if(ehAbrigoRestrito(p))return null;
+    const status=obterStatus(p.status_abr);
+    if(!status)return null;
+    const marker=L.marker([lat,lng],{icon:iconeStatus(status,ehAbrigoAnimal(p.nome)),title:semNumeracaoInicial(p.nome),keyboard:true,riseOnHover:true})
+      .bindPopup(montarPopup(p,[lng,lat],status),{maxWidth:390,maxHeight:520,autoPan:false,autoPanPadding:[25,25]});
+    const registro={id:String(p.fid??`${lat},${lng},${index}`),feature,propriedades:p,status,marcador:marker,latlng:L.latLng(lat,lng),bairro:'Não identificado',textoBusca:normalizar([p.nome,p.endereco,p.endereco_r,p.zona_de_at].filter(Boolean).join(' '))};
+    marker.on('click',()=>{if(ehMobile())abrirDetalhesMobile(registro);else mapa.panTo(registro.latlng,{animate:true,duration:.3});});
+    marker.on('popupopen',()=>{if(ehMobile()){marker.closePopup();abrirDetalhesMobile(registro);}else mapa.panTo(registro.latlng,{animate:true,duration:.3});});
+    return registro;
+  }
+  function atualizarContagens(){
+    const contar=s=>registros.filter(r=>r.status===s).length;
+    $('qtdTotal').textContent=registros.length;
+    $('qtdAberto').textContent=contar('aberto');
+    $('qtdAviso').textContent=contar('sobreaviso');
+    $('qtdFechado').textContent=contar('fechado');
+    $('qtdLotado').textContent=contar('lotado');
+  }
+  function atualizarCardsStatus(){document.querySelectorAll('.contador').forEach(c=>{const a=c.dataset.status===statusAtivo;c.classList.toggle('ativo',a);c.setAttribute('aria-pressed',String(a));});}
+  function registrosVisiveis(){return registros.filter(r=>(statusAtivo==='todos'||r.status===statusAtivo)&&(!termoBusca||r.textoBusca.includes(termoBusca)));}
+  function aplicarFiltros(enquadrar=false){
+    const vis=registrosVisiveis();
+    if(detalheMobileAtualId&&!vis.some(r=>r.id===detalheMobileAtualId))fecharDetalhesMobile();
+    agrupamento.clearLayers();agrupamento.addLayers(vis.map(r=>r.marcador));
+    if(enquadrar&&vis.length)mapa.fitBounds(L.latLngBounds(vis.map(r=>r.latlng)),{padding:[45,45],maxZoom:16});
+  }
+  function enquadrarTodos(){const vis=registrosVisiveis();if(!vis.length)return mostrarAviso('Nenhum abrigo corresponde aos filtros atuais.');mapa.fitBounds(L.latLngBounds(vis.map(r=>r.latlng)),{padding:[40,40],maxZoom:15});}
+  function fecharSugestoes(){const e=$('sugestoes');e.classList.remove('visivel');e.innerHTML='';sugestoesAtuais=[];indiceSugestao=-1;campoBusca.setAttribute('aria-expanded','false');}
+  function destacarSugestao(){document.querySelectorAll('.sugestao').forEach((e,i)=>{e.classList.toggle('selecionada',i===indiceSugestao);e.setAttribute('aria-selected',String(i===indiceSugestao));if(i===indiceSugestao)e.scrollIntoView({block:'nearest'});});}
+  function selecionarSugestao(r){if(!r)return;campoBusca.value=semNumeracaoInicial(r.propriedades.nome);termoBusca=normalizar(r.propriedades.nome);limparBusca.style.display='block';statusAtivo='todos';atualizarCardsStatus();fecharSugestoes();aplicarFiltros();mapa.setView(r.latlng,16);setTimeout(()=>abrirDetalhesRegistro(r),130);campoBusca.blur();}
+  function mostrarSugestoes(){
+    const lista=$('sugestoes'),termo=normalizar(campoBusca.value);
+    if(!termo||!registros.length){fecharSugestoes();return;}
+    sugestoesAtuais=registros.filter(r=>r.textoBusca.includes(termo)).sort((a,b)=>{
+      const na=normalizar(a.propriedades.nome),nb=normalizar(b.propriedades.nome);
+      return Number(!na.startsWith(termo))-Number(!nb.startsWith(termo))||na.localeCompare(nb,'pt-BR');
+    }).slice(0,10);
+    indiceSugestao=-1;
+    lista.innerHTML=sugestoesAtuais.length?sugestoesAtuais.map((r,i)=>{
+      const p=r.propriedades,ed=valorValido(p.endereco)?p.endereco:p.endereco_r;
+      const detalhe=[ed,r.bairro,p.zona_de_at].filter(valorValido).join(' • ');
+      return `<button class="sugestao" type="button" role="option" aria-selected="false" data-indice="${i}"><span class="ponto-legenda" style="background:${CORES[r.status]}"></span><span class="sugestao-conteudo"><span class="sugestao-nome">${escapar(semNumeracaoInicial(p.nome))}</span><span class="sugestao-detalhe">${escapar(detalhe||ROTULOS_STATUS[r.status])}</span></span></button>`;
+    }).join(''):'<div class="sugestoes-vazia">Nenhum abrigo encontrado</div>';
+    lista.querySelectorAll('.sugestao').forEach(b=>{b.addEventListener('mousedown',e=>e.preventDefault());b.addEventListener('click',()=>selecionarSugestao(sugestoesAtuais[Number(b.dataset.indice)]));});
+    lista.classList.add('visivel');campoBusca.setAttribute('aria-expanded','true');
+  }
+  function gerarAssinatura(feicoes){return JSON.stringify((feicoes||[]).filter(f=>!ehAbrigoRestrito(f.properties||{})).map(f=>({id:f.properties?.fid,n:f.properties?.n,nome:f.properties?.nome,status:f.properties?.status_abr,endereco:f.properties?.endereco,endereco_r:f.properties?.endereco_r,telefone:f.properties?.telefone,zona:f.properties?.zona_de_at,geometria:f.geometry?.coordinates})).sort((a,b)=>String(a.id??a.nome).localeCompare(String(b.id??b.nome))));}
+  async function buscarJSON(url){
+    const controller=new AbortController();
+    const limite=setTimeout(()=>controller.abort(),12000);
+    try{
+      const response=await fetch(`${url}&_=${Date.now()}`,{cache:'no-store',signal:controller.signal});
+      if(!response.ok)throw new Error(`HTTP ${response.status}`);
+      const json=await response.json();
+      if(json.error)throw new Error(json.error.message||'Erro no serviço ArcGIS');
+      if(!Array.isArray(json.features))throw new Error('O serviço não retornou feições GeoJSON');
+      return json;
+    }finally{clearTimeout(limite);}
+  }
+  async function carregarAbrigos(primeiraCarga=false,silenciosa=false){
+    if(atualizacaoEmCurso)return;
+    atualizacaoEmCurso=true;
+    const btn=$('btnRecarregar');
+    if(!silenciosa){btn.classList.add('carregando');btn.disabled=true;}
+    try{
+      const idSelecionado=detalheMobileAtualId||registros.find(r=>r.marcador.isPopupOpen())?.id||null;
+      const urlAbrigos=`${SERVICO}?${PARAMETROS}`;
+      // A camada de bairros é opcional: uma falha nela não pode impedir o mapa de abrigos.
+      const requisicaoBairros=feicoesBairros.length?Promise.resolve(feicoesBairros):buscarJSON(`${SERVICO_BAIRROS}?${PARAMETROS_BAIRROS}`).then(j=>j.features).catch(e=>{console.warn('Bairros indisponíveis:',e);return[];});
+      const [json,limites]=await Promise.all([buscarJSON(urlAbrigos),requisicaoBairros]);
+      if(limites.length)feicoesBairros=limites;
+      const assinaturaNova=gerarAssinatura(json.features),houveAlteracao=Boolean(assinaturaDados&&assinaturaDados!==assinaturaNova);
+      const reconstruir=primeiraCarga||!assinaturaDados||houveAlteracao;
+      if(reconstruir){
+        const novos=json.features.map(criarRegistro).filter(Boolean);
+        if(!novos.length)throw new Error('A camada não retornou abrigos públicos válidos');
+        associarBairros(novos,feicoesBairros);
+        registros=novos;
+        atualizarContagens();aplicarFiltros(primeiraCarga);
+        assinaturaDados=assinaturaNova;
+        if(idSelecionado){const r=registros.find(item=>item.id===idSelecionado);if(r&&registrosVisiveis().includes(r))setTimeout(()=>abrirDetalhesRegistro(r),100);}
+      }else if(limites.length&&registros.some(r=>r.bairro==='Não identificado')){
+        associarBairros(registros,feicoesBairros);
+      }
+      ultimaConsulta=new Date();
+      const hora=ultimaConsulta.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+      $('atualizacao').classList.add('ao-vivo');
+      $('atualizacao').textContent=`Ao vivo • ${hora} • atualização a cada 15 s`;
+      if(houveAlteracao)mostrarAviso('As informações públicas dos abrigos foram atualizadas.');
+      else if(!primeiraCarga&&!silenciosa)mostrarAviso('Dados conferidos. Nenhuma alteração encontrada.');
+    }catch(err){
+      console.error('Falha ao consultar abrigos:',err);
+      $('atualizacao').classList.remove('ao-vivo');
+      $('atualizacao').textContent=ultimaConsulta?'Dados desatualizados • última consulta: '+ultimaConsulta.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'})+' • nova tentativa em 15 s':'Sem dados confirmados • nova tentativa em 15 s';
+      if(!ultimaConsulta)document.querySelectorAll('.contador strong').forEach(e=>e.textContent='—');
+      if(!silenciosa)mostrarAviso('Não foi possível atualizar os abrigos. Verifique a conexão.',6500);
+    }finally{
+      $('carregamento').style.display='none';
+      if(!silenciosa){btn.classList.remove('carregando');btn.disabled=false;}
+      atualizacaoEmCurso=false;
+    }
+  }
+  document.querySelectorAll('.contador').forEach(card=>card.addEventListener('click',()=>{statusAtivo=card.dataset.status;atualizarCardsStatus();fecharSugestoes();fecharDetalhesMobile();aplicarFiltros(true);if(ehMobile())fecharPainelMobile();}));
+  campoBusca.addEventListener('input',()=>{termoBusca=normalizar(campoBusca.value);limparBusca.style.display=campoBusca.value?'block':'none';mostrarSugestoes();aplicarFiltros(campoBusca.value.length>=2);});
+  campoBusca.addEventListener('focus',mostrarSugestoes);
+  campoBusca.addEventListener('keydown',e=>{
+    if(!$('sugestoes').classList.contains('visivel'))return;
+    if(e.key==='ArrowDown'){e.preventDefault();indiceSugestao=Math.min(indiceSugestao+1,sugestoesAtuais.length-1);destacarSugestao();}
+    else if(e.key==='ArrowUp'){e.preventDefault();indiceSugestao=Math.max(indiceSugestao-1,0);destacarSugestao();}
+    else if(e.key==='Enter'&&indiceSugestao>=0){e.preventDefault();selecionarSugestao(sugestoesAtuais[indiceSugestao]);}
+    else if(e.key==='Escape')fecharSugestoes();
+  });
+  document.addEventListener('click',e=>{if(!e.target.closest('.busca'))fecharSugestoes();});
+  limparBusca.addEventListener('click',()=>{campoBusca.value='';termoBusca='';limparBusca.style.display='none';fecharSugestoes();aplicarFiltros(true);campoBusca.focus();});
+  $('btnRecarregar').addEventListener('click',()=>carregarAbrigos(false,false));
+  $('btnEnquadrar').addEventListener('click',()=>{fecharDetalhesMobile();enquadrarTodos();});
+  $('btnPainelMobile').addEventListener('click',abrirPainelMobile);
+  $('btnFecharPainelMobile').addEventListener('click',fecharPainelMobile);
+  $('painelBackdropMobile').addEventListener('click',fecharPainelMobile);
+  $('btnFecharDetalhesMobile').addEventListener('click',fecharDetalhesMobile);
+  (()=>{
+    const folha=$('detalhesMobile'),alca=$('detalhesAlca');let inicio=null,deslocamento=0;
+    alca.addEventListener('touchstart',e=>{if(!folha.classList.contains('aberto'))return;inicio=e.touches[0].clientY;deslocamento=0;folha.style.transition='none';},{passive:true});
+    alca.addEventListener('touchmove',e=>{if(inicio===null)return;deslocamento=Math.max(0,e.touches[0].clientY-inicio);folha.style.transform=`translateY(${deslocamento}px)`;},{passive:true});
+    alca.addEventListener('touchend',()=>{if(inicio===null)return;folha.style.transition='';folha.style.transform='';if(deslocamento>72)fecharDetalhesMobile();inicio=null;deslocamento=0;},{passive:true});
+  })();
+  mediaMobile.addEventListener('change',()=>{fecharPainelMobile();if(!ehMobile())fecharDetalhesMobile();setTimeout(()=>mapa.invalidateSize(),60);});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'){fecharPainelMobile();fecharDetalhesMobile();}});
+  $('btnLocalizar').addEventListener('click',()=>{
+    fecharPainelMobile();fecharDetalhesMobile();
+    if(!window.isSecureContext)return mostrarAviso('A localização exige uma página HTTPS.');
+    if(!navigator.geolocation)return mostrarAviso('Localização não suportada neste navegador.');
+    const politica=document.permissionsPolicy||document.featurePolicy;
+    if(politica?.allowsFeature&&!politica.allowsFeature('geolocation'))return mostrarAviso('Localização bloqueada pela incorporação. Abra o mapa diretamente para usar o GPS.',6500);
+    mostrarAviso('Obtendo sua localização...');
+    navigator.geolocation.getCurrentPosition(pos=>{
+      const loc=[pos.coords.latitude,pos.coords.longitude];
+      if(camadaLocalizacao)mapa.removeLayer(camadaLocalizacao);
+      camadaLocalizacao=L.layerGroup([
+        L.circle(loc,{radius:pos.coords.accuracy,color:'#032E53',weight:1,fillOpacity:.08}),
+        L.circleMarker(loc,{radius:7,color:'#fff',weight:3,fillColor:'#032E53',fillOpacity:1}).bindPopup('<b>Você está aqui</b>')
+      ]).addTo(mapa);
+      mapa.setView(loc,15);mostrarAviso('Localização encontrada.');
+    },err=>{
+      mostrarAviso(({1:'Permissão de localização não concedida.',2:'Localização indisponível.',3:'A consulta de localização demorou demais.'})[err.code]||'Não foi possível obter sua localização.');
+    },{enableHighAccuracy:true,timeout:12000,maximumAge:30000});
+  });
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)carregarAbrigos(false,true);});
+  carregarAbrigos(true).finally(()=>{clearInterval(temporizadorAtualizacao);temporizadorAtualizacao=setInterval(()=>{if(!document.hidden)carregarAbrigos(false,true);},INTERVALO_ATUALIZACAO);});
+  </script>
+</body>
+</html>
